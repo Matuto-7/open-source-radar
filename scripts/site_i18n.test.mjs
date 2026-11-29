@@ -6,12 +6,16 @@ import vm from "node:vm";
 const i18nSource = readFileSync(new URL("../site/assets/i18n.js", import.meta.url), "utf8");
 const indexSource = readFileSync(new URL("../site/index.html", import.meta.url), "utf8");
 
-function loadI18n(requestedLocale, navigator = { language: "en" }) {
+function loadI18n(
+    requestedLocale,
+    navigator = { language: "en" },
+    storage = { getItem: () => requestedLocale, setItem() {} }
+) {
   const select = { value: "", addEventListener() { } };
   const context = {
     window: {},
     navigator,
-    localStorage: { getItem: () => requestedLocale, setItem() { } },
+    localStorage: storage,
     location: { reload() { } },
     document: {
       documentElement: {},
@@ -157,7 +161,19 @@ test("browser languages fall back to navigator.language, then English", () => {
   assert.equal(loadI18n(null, { language: "fr-CA" }).locale, "fr");
   assert.equal(loadI18n(null, { language: "pa", languages: ["pa", "ta"] }).locale, "en");
 });
+test("unavailable storage falls back to browser languages", () => {
+  const unavailableStorage = {
+    getItem() {
+      throw new Error("storage unavailable");
+    },
+    setItem() {},
+  };
 
+  assert.equal(
+    loadI18n(null, { language: "pt-BR" }, unavailableStorage).locale,
+    "pt"
+  );
+});
 test("a saved choice beats the browser languages", () => {
   assert.equal(loadI18n("de", { language: "es", languages: ["es"] }).locale, "de");
 });
