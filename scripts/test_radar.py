@@ -3742,6 +3742,54 @@ class BeginnerHubTests(unittest.TestCase):
             self.assertFalse((Path(tmp) / "site" / "beginner" / "index.html").exists())
 
 
+class BeginnerStaleNoteTests(unittest.TestCase):
+    GENERATED_AT = "2026-10-04T12:00:00+00:00"
+    DAY_MS = 24 * 60 * 60 * 1000
+
+    def render_pages(self):
+        issue = {
+            "repo": "a/b",
+            "level": "beginner",
+            "created": "2026-10-03",
+            "title": "Fix it",
+            "url": "https://github.com/a/b/issues/1",
+        }
+        with tempfile.TemporaryDirectory() as tmp, patch.object(radar, "ROOT", Path(tmp)):
+            radar._write_beginner_page("beginner/go/", "Go", [issue], None, None, self.GENERATED_AT)
+            radar.render_beginner_hub(
+                {"go": "Go"}, {}, {"a/b": {"language": "Go", "buckets": []}}, [issue], self.GENERATED_AT
+            )
+            return {
+                name: (Path(tmp) / "site" / path).read_text(encoding="utf-8")
+                for name, path in (("page", "beginner/go/index.html"), ("hub", "beginner/index.html"))
+            }
+
+    @unittest.skipUnless(shutil.which("node"), "node is needed to run the page script")
+    def test_beginner_pages_warn_when_the_build_is_more_than_two_days_old(self):
+        pages = self.render_pages()
+        built = int(dt.datetime.fromisoformat(self.GENERATED_AT).timestamp() * 1000)
+        for name, page in pages.items():
+            with self.subTest(page=name):
+                script_match = re.search(r'<script id="stale-check">(.*?)</script>', page, re.DOTALL)
+                self.assertIsNotNone(script_match, "the shared stale check script is missing")
+                first_time = re.search(r'<time datetime="([^"]*)"', page)
+                self.assertIsNotNone(first_time)
+                self.assertEqual(first_time.group(1), self.GENERATED_AT, "Updated must be the first time in main")
+                script = script_match.group(1)
+                self.assertIn('document.querySelector("main time[datetime]")', script)
+                harness = (
+                    "const added = [];"
+                    f"const time = {{ getAttribute: () => {json.dumps(first_time.group(1))}, "
+                    "parentNode: { append: (...parts) => added.push(...parts.map((part) => "
+                    "part.textContent || part)) } };"
+                    "const document = { querySelector: () => time, createElement: () => ({}) };"
+                    f"Date = {{ parse: Date.parse, now: () => {built + 2 * self.DAY_MS + 1} }};"
+                    f"{script}\nconsole.log(JSON.stringify(added));"
+                )
+                result = subprocess.run(["node", "-e", harness], capture_output=True, text=True, check=True)
+                self.assertEqual(json.loads(result.stdout), [" ", radar.STALE_NOTE])
+
+
 class LanguagePageTests(unittest.TestCase):
     def test_language_pages_link_the_quickstart_when_there_is_one(self):
         import tempfile
