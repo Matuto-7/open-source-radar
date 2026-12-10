@@ -2013,6 +2013,13 @@ class ContributingPathsInSyncTests(unittest.TestCase):
 
 
 class HelperTests(unittest.TestCase):
+    def test_now_utc_returns_utc_datetime(self):
+        result = radar.now_utc()
+
+        self.assertIsInstance(result, dt.datetime)
+        self.assertEqual(result.tzinfo, dt.UTC)
+        self.assertEqual(result.utcoffset(), dt.timedelta(0))
+
     def test_iso_to_datetime_parses_z_suffix_as_utc(self):
         parsed = radar.iso_to_datetime("2026-10-12T08:30:00Z")
         self.assertEqual(parsed, dt.datetime(2026, 10, 12, 8, 30, tzinfo=dt.UTC))
