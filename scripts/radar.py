@@ -1013,7 +1013,8 @@ STALE_AFTER_DAYS = 2
 STALE_NOTE = "This data may be out of date."
 # The page is static, so "now" is only known in the browser. The script reads the build time from
 # the <time> element, which keeps the generated HTML the same for the same generated_at.
-# A missing or broken date gives no warning instead of a wrong one.
+# A missing or broken date gives no warning instead of a wrong one. Used by the feed index, the
+# beginner pages and the beginner hub, so all of them warn at the same age.
 STALE_NOTE_SCRIPT = [
     '  <script id="stale-check">',
     "    (function () {",
